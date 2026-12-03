@@ -47,6 +47,10 @@ jobs:
           IMAP_TO_FILTER: ${{ vars.IMAP_TO_FILTER }}
           IMAP_ALLOWED_SENDERS: ${{ vars.IMAP_ALLOWED_SENDERS }}
           IMAP_SUBJECT_CONTAINS: ${{ vars.IMAP_SUBJECT_CONTAINS }}
+          IMAP_UNSEEN_ONLY: ${{ vars.IMAP_UNSEEN_ONLY || 'true' }}
+          IMAP_KEEP_IN_INBOX: ${{ vars.IMAP_KEEP_IN_INBOX || 'false' }}
+          IMAP_SINCE_DATE: ${{ vars.IMAP_SINCE_DATE }}
+          IMAP_LOOKBACK_DAYS: ${{ vars.IMAP_LOOKBACK_DAYS || '0' }}
           SMTP_HOST: ${{ vars.SMTP_HOST || 'smtp.gmail.com' }}
           SMTP_PORT: ${{ vars.SMTP_PORT || '587' }}
           SMTP_USER: ${{ secrets.SMTP_USER }}

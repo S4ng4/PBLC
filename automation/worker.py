@@ -3,11 +3,13 @@ from __future__ import annotations
 import email
 import imaplib
 import logging
+import re
 import shutil
 import signal
 import tempfile
 import time
 from dataclasses import dataclass
+from datetime import date, timedelta
 from email.header import decode_header
 from email.message import EmailMessage, Message
 from email.utils import getaddresses, parseaddr
@@ -99,9 +101,70 @@ def _recipient_matches(msg: Message, to_filter: str) -> bool:
     return any(target in decode_mime_header(v).lower() for v in header_vals)
 
 
+_IMAP_MONTHS = (
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+)
+
+
+def _compute_imap_since_token(
+    since_date: str,
+    lookback_days: int,
+    *,
+    today: Optional[date] = None,
+) -> Optional[str]:
+    """
+    Calcola il token RFC 3501 ``DD-Mon-YYYY`` per IMAP ``SINCE``.
+    Se sono impostati sia ``since_date`` (YYYY-MM-DD) sia ``lookback_days``,
+    usa la data più recente tra le due (così le vecchie email storiche non
+    vengono mai riprocessate e nel tempo la finestra resta veloce).
+    """
+    candidates: list[date] = []
+    raw = (since_date or "").strip()
+    if raw:
+        try:
+            candidates.append(date.fromisoformat(raw))
+        except ValueError as exc:
+            raise ValueError(f"IMAP_SINCE_DATE non valida (usa YYYY-MM-DD): {raw!r}") from exc
+    if lookback_days and lookback_days > 0:
+        ref = today or date.today()
+        candidates.append(ref - timedelta(days=int(lookback_days)))
+    if not candidates:
+        return None
+    chosen = max(candidates)
+    return f"{chosen.day:02d}-{_IMAP_MONTHS[chosen.month - 1]}-{chosen.year:04d}"
+
+
+def _has_generated_outputs(msg: Message) -> bool:
+    """Rileva email che contengono già allegati generati (_fattura_GCA.pdf / _MarginEdge.xlsx)."""
+    for part in msg.walk():
+        if part.is_multipart():
+            continue
+        raw_name = part.get_filename()
+        if not raw_name:
+            continue
+        low = decode_mime_header(raw_name).lower()
+        if low.endswith("_fattura_gca.pdf") or low.endswith("_marginedge.xlsx"):
+            return True
+    return False
+
+
 def should_process_message(msg: Message, cfg: AutomationConfig) -> Tuple[bool, str]:
     if msg.get(AUTO_HEADER_NAME):
         return False, "anti-loop header presente"
+
+    if _has_generated_outputs(msg):
+        return False, "email contiene già output GCA/MarginEdge"
 
     sender_raw = decode_mime_header(msg.get("From"))
     _, sender_email = parseaddr(sender_raw)
@@ -142,6 +205,50 @@ def extract_pdf_attachments(msg: Message) -> List[Tuple[str, bytes]]:
     return attachments
 
 
+def parse_gmail_labels(fetch_data) -> set[str]:
+    """Estrae le etichette Gmail dalla risposta IMAP di ``FETCH (X-GM-LABELS)``."""
+    raw_chunks: list[str] = []
+    for item in fetch_data or ():
+        if isinstance(item, (bytes, bytearray)):
+            raw_chunks.append(bytes(item).decode("utf-8", errors="replace"))
+        elif isinstance(item, tuple):
+            for sub in item:
+                if isinstance(sub, (bytes, bytearray)):
+                    raw_chunks.append(bytes(sub).decode("utf-8", errors="replace"))
+    joined = " ".join(raw_chunks)
+    m = re.search(r"X-GM-LABELS\s*\(([^)]*)\)", joined, flags=re.IGNORECASE)
+    if not m:
+        return set()
+    inner = m.group(1)
+    labels: set[str] = set()
+    for tok in re.finditer(r'"((?:\\.|[^"\\])*)"|([^\s()]+)', inner):
+        if tok.group(1) is not None:
+            val = re.sub(r"\\(.)", r"\1", tok.group(1))
+        else:
+            val = tok.group(2)
+        if val:
+            labels.add(val)
+    return labels
+
+
+def _uid_has_any_label(
+    imap: imaplib.IMAP4_SSL,
+    uid: bytes,
+    target_labels: Tuple[str, ...],
+) -> bool:
+    targets = {lbl.strip().lower() for lbl in target_labels if lbl and lbl.strip()}
+    if not targets:
+        return False
+    try:
+        status, data = imap.uid("FETCH", uid, "(X-GM-LABELS)")
+    except Exception:
+        return False
+    if status != "OK" or not data:
+        return False
+    present = {lbl.lower() for lbl in parse_gmail_labels(data)}
+    return bool(present & targets)
+
+
 def _ensure_mailbox_exists(imap: imaplib.IMAP4_SSL, folder: str) -> None:
     if not folder:
         return
@@ -150,6 +257,25 @@ def _ensure_mailbox_exists(imap: imaplib.IMAP4_SSL, folder: str) -> None:
     except Exception:
         # Molti server IMAP restituiscono errore se la cartella esiste già.
         pass
+
+
+def _label_uid_in_place(
+    imap: imaplib.IMAP4_SSL,
+    uid: bytes,
+    target_folder: str,
+) -> None:
+    """Applica l'etichetta/cartella senza rimuovere il messaggio da INBOX né cambiarne lo stato letto."""
+    if not target_folder:
+        return
+    _ensure_mailbox_exists(imap, target_folder)
+    status, _ = imap.uid("COPY", uid, _quote_imap_mailbox(target_folder))
+    if status != "OK":
+        logger.warning(
+            "Impossibile applicare etichetta %s a UID %s (status=%s).",
+            target_folder,
+            uid.decode(errors="replace"),
+            status,
+        )
 
 
 def _mark_and_move_uid(
@@ -449,22 +575,37 @@ def run_once(
         if status != "OK":
             raise RuntimeError(f"Impossibile aprire la cartella IMAP {cfg.imap_mailbox!r}.")
 
-        search_args: list[str] = ["UNSEEN"]
+        search_args: list[str] = []
+        if cfg.imap_unseen_only:
+            search_args.append("UNSEEN")
+        since_tok = _compute_imap_since_token(cfg.imap_since_date, cfg.imap_lookback_days)
+        if since_tok:
+            search_args.extend(["SINCE", since_tok])
         if cfg.imap_to_filter:
             search_args.extend(["TO", _quote_imap_mailbox(cfg.imap_to_filter)])
         if cfg.imap_subject_contains:
             search_args.extend(["SUBJECT", _quote_imap_mailbox(cfg.imap_subject_contains)])
+        if not search_args:
+            search_args = ["ALL"]
 
         status, data = imap.uid("SEARCH", None, *search_args)
         if status != "OK" and len(search_args) > 1:
-            status, data = imap.uid("SEARCH", None, "UNSEEN")
+            fallback = "UNSEEN" if cfg.imap_unseen_only else "ALL"
+            status, data = imap.uid("SEARCH", None, fallback)
         if status != "OK":
-            raise RuntimeError("Ricerca IMAP UNSEEN fallita.")
+            raise RuntimeError("Ricerca IMAP fallita.")
 
         uids = (data[0] or b"").split()
-        logger.info("Trovate %d email non lette corrispondenti ai filtri in %s.", len(uids), cfg.imap_mailbox)
+        logger.info("Trovate %d email corrispondenti ai filtri in %s.", len(uids), cfg.imap_mailbox)
+
+        check_gmail_labels = cfg.imap_keep_in_inbox and "gmail" in (cfg.imap_host or "").lower()
+        done_labels = (cfg.imap_processed_folder, cfg.imap_error_folder)
 
         for uid in uids:
+            if check_gmail_labels and _uid_has_any_label(imap, uid, done_labels):
+                report.skipped_messages += 1
+                continue
+
             fetch_status, msg_data = imap.uid("FETCH", uid, "(BODY.PEEK[])")
             if fetch_status != "OK" or not msg_data:
                 report.transient_failures += 1
@@ -486,10 +627,16 @@ def run_once(
                 continue
 
             if outcome == "processed":
-                _mark_and_move_uid(imap, uid, cfg.imap_processed_folder)
+                if cfg.imap_keep_in_inbox:
+                    _label_uid_in_place(imap, uid, cfg.imap_processed_folder)
+                else:
+                    _mark_and_move_uid(imap, uid, cfg.imap_processed_folder)
             elif outcome == "error":
-                _mark_and_move_uid(imap, uid, cfg.imap_error_folder)
-            # "skipped" e "transient_failure" restano UNSEEN per sicurezza
+                if cfg.imap_keep_in_inbox:
+                    _label_uid_in_place(imap, uid, cfg.imap_error_folder)
+                else:
+                    _mark_and_move_uid(imap, uid, cfg.imap_error_folder)
+            # "skipped" e "transient_failure" restano invariati per sicurezza
     finally:
         try:
             imap.logout()

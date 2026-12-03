@@ -130,6 +130,10 @@ class AutomationConfig:
     imap_allowed_senders: Tuple[str, ...] = ()
     imap_to_filter: str = ""
     imap_subject_contains: str = ""
+    imap_unseen_only: bool = True
+    imap_keep_in_inbox: bool = False
+    imap_since_date: str = ""
+    imap_lookback_days: int = 0
 
     # SMTP (invio email predisposte)
     smtp_host: str = "smtp.gmail.com"
@@ -240,6 +244,10 @@ def load_config(
         imap_allowed_senders=_parse_csv(get("IMAP_ALLOWED_SENDERS")),
         imap_to_filter=get("IMAP_TO_FILTER"),
         imap_subject_contains=get("IMAP_SUBJECT_CONTAINS"),
+        imap_unseen_only=_parse_bool(get("IMAP_UNSEEN_ONLY"), default=True),
+        imap_keep_in_inbox=_parse_bool(get("IMAP_KEEP_IN_INBOX"), default=False),
+        imap_since_date=get("IMAP_SINCE_DATE"),
+        imap_lookback_days=_parse_int(get("IMAP_LOOKBACK_DAYS"), default=0),
         smtp_host=get("SMTP_HOST", "smtp.gmail.com"),
         smtp_port=_parse_int(get("SMTP_PORT"), default=587),
         smtp_user=smtp_user,
