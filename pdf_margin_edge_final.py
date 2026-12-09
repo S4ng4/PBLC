@@ -78,8 +78,8 @@ def _margin_edge_final_rows(summary: InvoiceSummary) -> List[List[str]]:
                 it.unit_volume,
                 it.uom,
                 str(int(it.unit_qty)),
-                f"{o:.4f}",
-                f"{p:.4f}",
+                f"{o:.2f}",
+                f"{p:.2f}",
             ]
         )
     return rows

@@ -30,6 +30,7 @@ def _safe_filename_stem(s: str) -> str:
 
 
 MONEY_FMT = '"$"#,##0.00'
+DEC2_FMT = "0.00"
 DEC4_FMT = "0.0000"
 
 
@@ -43,6 +44,10 @@ def _title_for(summary: InvoiceSummary) -> str:
 
 def _apply_money(cell) -> None:
     cell.number_format = MONEY_FMT
+
+
+def _apply_dec2(cell) -> None:
+    cell.number_format = DEC2_FMT
 
 
 def _apply_dec4(cell) -> None:
@@ -192,8 +197,8 @@ def _fill_products_margin_edge(ws, summary: InvoiceSummary, first: int, last: in
             ws.cell(row=r, column=9).number_format = MONEY_FMT
             ws.cell(row=r, column=10).number_format = "0"
 
-        _apply_dec4(ws.cell(row=r, column=15))
-        _apply_dec4(ws.cell(row=r, column=16))
+        _apply_dec2(ws.cell(row=r, column=15))
+        _apply_dec2(ws.cell(row=r, column=16))
 
     ws.cell(row=total_row, column=1, value="Total Units:")
     k_col = 11
@@ -207,7 +212,7 @@ def _fill_products_margin_edge(ws, summary: InvoiceSummary, first: int, last: in
         ws.cell(row=total_row, column=k_col, value=0)
         ws.cell(row=total_row, column=16, value=0.0)
     ws.cell(row=total_row, column=k_col).number_format = "0"
-    _apply_dec4(ws.cell(row=total_row, column=16))
+    _apply_dec2(ws.cell(row=total_row, column=16))
 
 
 def _plcb_header_fill() -> PatternFill:
@@ -350,8 +355,8 @@ def _fill_margin_edge_final(wb, summary: InvoiceSummary, first: int, last: int) 
         dst.cell(row=r, column=6, value=f"=MarginEdge!J{src_r}")
         dst.cell(row=r, column=7, value=f"=MarginEdge!O{src_r}")
         dst.cell(row=r, column=8, value=f"=MarginEdge!P{src_r}")
-        _apply_dec4(dst.cell(row=r, column=7))
-        _apply_dec4(dst.cell(row=r, column=8))
+        _apply_dec2(dst.cell(row=r, column=7))
+        _apply_dec2(dst.cell(row=r, column=8))
         for c in range(1, 9):
             cell = dst.cell(row=r, column=c)
             cell.border = _BORDER_TABLE

@@ -588,3 +588,51 @@ def test_since_token_and_gmail_label_parser() -> None:
     assert r"\Important" in lbls
 
 
+def test_two_decimal_formatting_pdf_and_excel(tmp_path: Path) -> None:
+    import openpyxl
+    from excel.builder import build_and_save_excel
+    from pdf_margin_edge_final import _margin_edge_final_rows
+
+    summary = InvoiceSummary(
+        invoice_type="SPECIAL_ORDER",
+        invoice_number="SO-DEC2",
+        invoice_date="12/08/2026",
+        order_number="ORD-2",
+        customer_name="Gran Caffe L'Aquila",
+        customer_number="12345",
+        total_base_price=100.0,
+        delivery_fee=6.0,
+        sales_tax_6=6.36,
+        local_tax_2=2.04,
+        total_net_price=114.40,
+        items=[
+            InvoiceItem(
+                line=1,
+                plcb_code="123456",
+                description="TEST WINE 750ML",
+                unit_volume="750ML",
+                uom="EA",
+                base_price=50.0,
+                base_freight=0.0,
+                ltmf=0.0,
+                total_unit_price=50.0,
+                unit_qty=2,
+                line_amount=100.0,
+            )
+        ],
+    )
+    rows = _margin_edge_final_rows(summary)
+    assert rows[0][6] == "57.20"
+    assert rows[0][7] == "114.40"
+
+    xlsx_path = tmp_path / "dec2.xlsx"
+    build_and_save_excel(summary, str(tmp_path / "dummy.pdf"), "raw", str(xlsx_path))
+    wb = openpyxl.load_workbook(xlsx_path)
+    assert wb["MarginEdge"]["O16"].number_format == "0.00"
+    assert wb["MarginEdge"]["P16"].number_format == "0.00"
+    assert wb["MarginEdge"]["P17"].number_format == "0.00"
+    assert wb["MarginEdgeFinal"]["G16"].number_format == "0.00"
+    assert wb["MarginEdgeFinal"]["H16"].number_format == "0.00"
+
+
+
