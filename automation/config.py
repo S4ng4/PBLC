@@ -7,8 +7,8 @@ from typing import Mapping, Optional, Tuple
 
 
 DEFAULT_PDF_ONLY_SUBJECT = "PLCB Invoice {invoice_number} ({invoice_type} - {invoice_date})"
-DEFAULT_FULL_SUBJECT = "[GCA] Fattura PLCB {invoice_number} — MarginEdge (${total_net:.2f})"
-DEFAULT_ALERT_SUBJECT = "[ATTENZIONE PLCB] Verifica fallita / Errore — {invoice_number}"
+DEFAULT_FULL_SUBJECT = "[GCA] PLCB Invoice {invoice_number} — MarginEdge (${total_net:.2f})"
+DEFAULT_ALERT_SUBJECT = "[PLCB WARNING] Verification Failed / Error — {invoice_number}"
 
 
 def load_dotenv_file(env_path: str | Path, *, override: bool = False) -> dict[str, str]:

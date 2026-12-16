@@ -276,7 +276,7 @@ def test_mismatch_blocks_auto_dispatch_and_alerts_admin(tmp_path: Path) -> None:
 
     alert = sent[0]
     assert alert["To"] == "admin@grancaffelaquila.com"
-    assert "ATTENZIONE" in alert["Subject"]
+    assert "WARNING" in alert["Subject"]
     att_names = [part.get_filename() for part in alert.iter_attachments()]
     assert att_names == [
         "bad_total.pdf",

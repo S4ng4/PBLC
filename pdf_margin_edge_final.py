@@ -337,7 +337,7 @@ def write_margin_edge_final_pdf(summary: InvoiceSummary, dest_pdf_path: str | Pa
         canvas.drawCentredString(
             x0 + usable_w / 2.0,
             y_top - header_h - gold_h + 0.08 * inch,
-            "Pennsylvania Liquor Control Board — dati per import MarginEdge",
+            "Pennsylvania Liquor Control Board — MarginEdge Import",
         )
 
         canvas.restoreState()

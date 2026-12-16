@@ -83,12 +83,12 @@ def build_pdf_only_message(
     ctx = _summary_context(summary, sum_p)
     subject = _format_subject(cfg.pdf_only_subject_template, **ctx)
     body = (
-        f"Fattura PLCB elaborata automaticamente (MarginEdgeFinal).\n\n"
+        f"Automatically processed PLCB invoice (MarginEdgeFinal).\n\n"
         f"Invoice Number: {ctx['invoice_number']}\n"
-        f"Tipo: {ctx['invoice_type']}\n"
-        f"Data: {ctx['invoice_date']}\n"
+        f"Type: {ctx['invoice_type']}\n"
+        f"Invoice Date: {ctx['invoice_date']}\n"
         f"Order Number: {ctx['order_number']}\n"
-        f"Prodotti: {ctx['n_items']} — Bottiglie: {ctx['units']}\n"
+        f"Items: {ctx['n_items']} — Units: {ctx['units']}\n"
         f"Total Net Price: ${ctx['total_net']:,.2f}\n"
     )
     return _create_base_message(
@@ -112,16 +112,16 @@ def build_full_report_message(
     ctx = _summary_context(summary, sum_p)
     subject = _format_subject(cfg.full_subject_template, **ctx)
     body = (
-        f"Elaborazione automatica fattura PLCB completata con successo (Verifica OK).\n\n"
+        f"Automatic PLCB invoice processing completed successfully (Verification OK).\n\n"
         f"Invoice Number: {ctx['invoice_number']}\n"
-        f"Tipo: {ctx['invoice_type']}\n"
-        f"Data fattura: {ctx['invoice_date']}\n"
+        f"Type: {ctx['invoice_type']}\n"
+        f"Invoice Date: {ctx['invoice_date']}\n"
         f"Order Number: {ctx['order_number']}\n"
-        f"Cliente: {ctx['customer_name']}\n"
-        f"Prodotti: {ctx['n_items']} — Bottiglie: {ctx['units']}\n"
-        f"Total Net Price (PDF): ${ctx['total_net']:,.2f}\n"
-        f"Totale calcolato MarginEdge: ${ctx['sum_p']:,.2f}\n\n"
-        f"In allegato trovi il PDF MarginEdgeFinal e il file Excel completo.\n"
+        f"Customer: {ctx['customer_name']}\n"
+        f"Items: {ctx['n_items']} — Units: {ctx['units']}\n"
+        f"Total Net Price (Invoice): ${ctx['total_net']:,.2f}\n"
+        f"Calculated MarginEdge Total: ${ctx['sum_p']:,.2f}\n\n"
+        f"Attached you will find the MarginEdgeFinal PDF and the full Excel workbook.\n"
     )
     attachments: list[tuple[Path, Optional[str]]] = [
         (pdf_gca_path, None),
@@ -153,18 +153,18 @@ def build_mismatch_alert_message(
     ctx = _summary_context(summary, sum_p)
     subject = _format_subject(cfg.alert_subject_template, **ctx)
     body = (
-        "ATTENZIONE: invio automatico BLOCCATO per discrepanza nei totali (> $0.01).\n\n"
-        f"Email originale da: {source_sender}\n"
-        f"Oggetto originale: {source_subject}\n\n"
+        "WARNING: Automatic dispatch BLOCKED due to total mismatch (> $0.01).\n\n"
+        f"Original Sender: {source_sender}\n"
+        f"Original Subject: {source_subject}\n\n"
         f"Invoice Number: {ctx['invoice_number']}\n"
-        f"Tipo: {ctx['invoice_type']}\n"
-        f"Data fattura: {ctx['invoice_date']}\n"
-        f"Prodotti: {ctx['n_items']} — Bottiglie: {ctx['units']}\n"
-        f"Total Net Price (PDF): ${ctx['total_net']:,.2f}\n"
-        f"Totale calcolato MarginEdge: ${ctx['sum_p']:,.2f}\n"
-        f"Differenza (delta): ${diff:,.4f}\n\n"
-        "Nessuna email è stata inviata ai destinatari automatici (PDF_ONLY / FULL).\n"
-        "In allegato trovi i file generati per il controllo manuale.\n"
+        f"Type: {ctx['invoice_type']}\n"
+        f"Invoice Date: {ctx['invoice_date']}\n"
+        f"Items: {ctx['n_items']} — Units: {ctx['units']}\n"
+        f"Total Net Price (Invoice): ${ctx['total_net']:,.2f}\n"
+        f"Calculated MarginEdge Total: ${ctx['sum_p']:,.2f}\n"
+        f"Difference (delta): ${diff:,.4f}\n\n"
+        "No email was sent to automatic recipients (PDF_ONLY / FULL).\n"
+        "The generated files are attached for manual review.\n"
     )
     attachments: list[tuple[Path, Optional[str]]] = []
     if original_pdf_path is not None:
@@ -201,13 +201,13 @@ def build_error_alert_message(
         units=0,
     )
     body = (
-        "ATTENZIONE: errore durante l'elaborazione automatica di una fattura PLCB.\n\n"
-        f"Email originale da: {source_sender}\n"
-        f"Oggetto originale: {source_subject}\n"
-        f"File allegato: {filename}\n"
-        f"Errore: {error_msg}\n\n"
-        "Nessuna email è stata inviata ai destinatari automatici (PDF_ONLY / FULL).\n"
-        "Verifica l'allegato originale qui incluso.\n"
+        "WARNING: Error occurred while automatically processing a PLCB invoice.\n\n"
+        f"Original Sender: {source_sender}\n"
+        f"Original Subject: {source_subject}\n"
+        f"Source File: {filename}\n"
+        f"Error: {error_msg}\n\n"
+        "No email was sent to automatic recipients (PDF_ONLY / FULL).\n"
+        "Please review the original attachment.\n"
     )
     attachments: list[tuple[Path, Optional[str]]] = []
     if original_pdf_path is not None:

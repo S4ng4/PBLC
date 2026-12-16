@@ -308,7 +308,7 @@ def _apply_margin_edge_final_plcb_layout(dst, summary: InvoiceSummary) -> None:
     bar = dst["A4"]
     for c in range(1, 9):
         dst.cell(row=4, column=c).fill = gold
-    bar.value = "Pennsylvania Liquor Control Board — dati per import MarginEdge"
+    bar.value = "Pennsylvania Liquor Control Board — MarginEdge Import"
     bar.font = Font(color="1e293b", bold=True, size=10)
     bar.alignment = Alignment(horizontal="center", vertical="center")
     dst.row_dimensions[4].height = 18
