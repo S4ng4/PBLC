@@ -20,6 +20,8 @@ def _title_for(summary: InvoiceSummary) -> str:
         return "SPECIAL ORDER"
     if summary.invoice_type == "LSC_AR":
         return "LSC AR INVOICE"
+    if summary.invoice_type == "FINAL_INVOICE":
+        return "FINAL INVOICE"
     return "PLCB WHOLESALE LICENSEE ORDER"
 
 

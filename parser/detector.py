@@ -9,4 +9,6 @@ def detect_invoice_type(text: str) -> str:
         return "LSC_AR"
     if "PLCB WHOLESALE LICENSEE ORDER" in upper:
         return "WHOLESALE"
+    if "FINAL INVOICE" in upper:
+        return "FINAL_INVOICE"
     raise ValueError("Tipo fattura non riconosciuto")

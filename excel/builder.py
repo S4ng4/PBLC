@@ -39,6 +39,8 @@ def _title_for(summary: InvoiceSummary) -> str:
         return "SPECIAL ORDER"
     if summary.invoice_type == "LSC_AR":
         return "LSC AR INVOICE"
+    if summary.invoice_type == "FINAL_INVOICE":
+        return "FINAL INVOICE"
     return "PLCB WHOLESALE LICENSEE ORDER"
 
 
@@ -84,6 +86,8 @@ def _fill_margin_header(ws, summary: InvoiceSummary) -> tuple[int, int, int]:
             ]
         )
     else:
+        if summary.pickup_store:
+            labels.append(("Pickup Store", summary.pickup_store))
         labels.extend(
             [
                 ("Delivery Date", summary.delivery_date),

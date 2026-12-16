@@ -145,7 +145,7 @@ def build_mismatch_alert_message(
     diff: float,
     source_subject: str,
     source_sender: str,
-    original_pdf_path: Path,
+    original_pdf_path: Optional[Path],
     excel_path: Path,
     pdf_gca_path: Path,
     original_pdf_name: Optional[str] = None,
@@ -164,18 +164,18 @@ def build_mismatch_alert_message(
         f"Totale calcolato MarginEdge: ${ctx['sum_p']:,.2f}\n"
         f"Differenza (delta): ${diff:,.4f}\n\n"
         "Nessuna email è stata inviata ai destinatari automatici (PDF_ONLY / FULL).\n"
-        "In allegato trovi il PDF originale, l'Excel e il PDF generato per il controllo manuale.\n"
+        "In allegato trovi i file generati per il controllo manuale.\n"
     )
+    attachments: list[tuple[Path, Optional[str]]] = []
+    if original_pdf_path is not None:
+        attachments.append((original_pdf_path, original_pdf_name))
+    attachments.extend([(excel_path, None), (pdf_gca_path, None)])
     return _create_base_message(
         cfg,
         cfg.alert_recipients,
         subject,
         body,
-        attachments=[
-            (original_pdf_path, original_pdf_name),
-            (excel_path, None),
-            (pdf_gca_path, None),
-        ],
+        attachments=attachments,
     )
 
 

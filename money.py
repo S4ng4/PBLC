@@ -16,7 +16,7 @@ def parse_money(value: str | float | int | None) -> float:
     if s.startswith("(") and s.endswith(")"):
         inner = s[1:-1].replace("$", "").replace(",", "").strip()
         try:
-            return -float(inner)
+            return -abs(float(inner))
         except ValueError:
             return 0.0
     try:

@@ -18,7 +18,7 @@ from typing import Callable, List, Optional, Tuple
 
 from excel.builder import build_and_save_excel
 from pdf_margin_edge_final import write_margin_edge_final_pdf
-from processing import safe_invoice_filename, verify_invoice
+from processing import safe_invoice_filename, verify_html_invoice, verify_invoice
 
 from .config import AutomationConfig
 from .mailer import (
@@ -159,6 +159,11 @@ def _has_generated_outputs(msg: Message) -> bool:
     return False
 
 
+def _subject_keywords(raw: str) -> Tuple[str, ...]:
+    parts = [p.strip() for p in (raw or "").replace(";", ",").split(",")]
+    return tuple(p for p in parts if p)
+
+
 def should_process_message(msg: Message, cfg: AutomationConfig) -> Tuple[bool, str]:
     if msg.get(AUTO_HEADER_NAME):
         return False, "anti-loop header presente"
@@ -174,9 +179,10 @@ def should_process_message(msg: Message, cfg: AutomationConfig) -> Tuple[bool, s
     if not _recipient_matches(msg, cfg.imap_to_filter):
         return False, f"destinatario non corrisponde a {cfg.imap_to_filter}"
 
-    if cfg.imap_subject_contains:
-        subject = decode_mime_header(msg.get("Subject"))
-        if cfg.imap_subject_contains.lower() not in subject.lower():
+    keywords = _subject_keywords(cfg.imap_subject_contains)
+    if keywords:
+        subject = decode_mime_header(msg.get("Subject")).lower()
+        if not any(kw.lower() in subject for kw in keywords):
             return False, "subject non corrisponde al filtro"
 
     return True, "ok"
@@ -203,6 +209,26 @@ def extract_pdf_attachments(msg: Message) -> List[Tuple[str, bytes]]:
             clean_name = f"{clean_name}.pdf"
         attachments.append((clean_name, payload))
     return attachments
+
+
+def extract_html_bodies(msg: Message) -> List[str]:
+    bodies: List[str] = []
+    for part in msg.walk():
+        if part.is_multipart():
+            continue
+        if (part.get_content_type() or "").lower() != "text/html":
+            continue
+        payload = part.get_payload(decode=True)
+        if not payload:
+            continue
+        charset = part.get_content_charset() or "utf-8"
+        try:
+            html_txt = payload.decode(charset, errors="replace")
+        except LookupError:
+            html_txt = payload.decode("utf-8", errors="replace")
+        if html_txt.strip():
+            bodies.append(html_txt)
+    return bodies
 
 
 def parse_gmail_labels(fetch_data) -> set[str]:
@@ -305,7 +331,7 @@ def _archive_outputs(
     inv_stem: str,
     excel_path: Path,
     pdf_gca_path: Path,
-    original_pdf_path: Path,
+    original_pdf_path: Optional[Path],
 ) -> None:
     if archive_dir is None:
         return
@@ -313,7 +339,8 @@ def _archive_outputs(
     dest_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(excel_path, dest_dir / excel_path.name)
     shutil.copy2(pdf_gca_path, dest_dir / pdf_gca_path.name)
-    shutil.copy2(original_pdf_path, dest_dir / f"{inv_stem}_fattura_PLCB.pdf")
+    if original_pdf_path is not None and original_pdf_path.is_file():
+        shutil.copy2(original_pdf_path, dest_dir / f"{inv_stem}_fattura_PLCB.pdf")
 
 
 def _dispatch_email(
@@ -339,7 +366,7 @@ def process_email_message(
     Elabora una singola email grezza RFC822.
 
     Restituisce ``(outcome, delta_report)`` dove ``outcome`` è uno tra:
-    - ``"skipped"``: email ignorata (non corrisponde ai filtri o nessun PDF PLCB da gestire)
+    - ``"skipped"``: email ignorata (non corrisponde ai filtri o nessuna fattura PLCB da gestire)
     - ``"processed"``: tutte le fatture elaborate con Verifica OK e inviate
     - ``"error"``: almeno una discrepanza > $0.01 o errore di parsing (inviato alert)
     - ``"transient_failure"``: errore temporaneo di rete/SMTP (da ritentare al prossimo ciclo)
@@ -355,9 +382,20 @@ def process_email_message(
         rep.skipped_messages = 1
         return "skipped", rep
 
+    # Sorgenti fattura: preferiamo eventuali PDF allegati; altrimenti corpo HTML con FINAL INVOICE.
+    sources: list[tuple[str, str, bytes | str]] = []
     pdfs = extract_pdf_attachments(msg)
-    if not pdfs:
-        logger.debug("Email saltata: nessun allegato PDF")
+    if pdfs:
+        for orig_name, payload in pdfs:
+            sources.append(("pdf", orig_name, payload))
+    else:
+        for h_idx, html_body in enumerate(extract_html_bodies(msg), start=1):
+            if "FINAL INVOICE" in html_body.upper():
+                sources.append(("html", f"final_invoice_{h_idx}.html", html_body))
+                break
+
+    if not sources:
+        logger.debug("Email saltata: nessun allegato PDF né fattura HTML FINAL INVOICE")
         rep.skipped_messages = 1
         return "skipped", rep
 
@@ -366,21 +404,29 @@ def process_email_message(
 
     with tempfile.TemporaryDirectory(prefix="plcb_auto_") as tmp_dir:
         tmp_root = Path(tmp_dir)
-        for idx, (orig_name, payload) in enumerate(pdfs, start=1):
-            src_pdf = tmp_root / f"{idx}_{safe_invoice_filename(Path(orig_name).stem)}.pdf"
-            src_pdf.write_bytes(payload)
+        for idx, (src_kind, orig_name, payload) in enumerate(sources, start=1):
+            src_pdf: Optional[Path] = None
+            if src_kind == "pdf":
+                assert isinstance(payload, bytes)
+                src_pdf = tmp_root / f"{idx}_{safe_invoice_filename(Path(orig_name).stem)}.pdf"
+                src_pdf.write_bytes(payload)
 
             try:
-                summary, raw_text, sum_p, ok, diff = verify_invoice(str(src_pdf))
+                if src_kind == "pdf":
+                    assert src_pdf is not None
+                    summary, raw_text, sum_p, ok, diff = verify_invoice(str(src_pdf))
+                else:
+                    assert isinstance(payload, str)
+                    summary, raw_text, sum_p, ok, diff = verify_html_invoice(payload)
             except ValueError as exc:
                 is_unrecognized = "non riconosciuto" in str(exc).lower()
                 if is_unrecognized and not cfg.alert_on_unrecognized_pdf:
-                    logger.info("PDF non PLCB ignorato: %s (%s)", orig_name, exc)
+                    logger.info("Fattura non PLCB ignorata: %s (%s)", orig_name, exc)
                     continue
                 handled_any = True
                 had_error_or_mismatch = True
                 rep.invoices_error += 1
-                logger.warning("Errore riconoscimento PDF %s: %s", orig_name, exc)
+                logger.warning("Errore riconoscimento fattura %s: %s", orig_name, exc)
                 if cfg.alert_recipients:
                     alert_msg = build_error_alert_message(
                         cfg,
@@ -429,7 +475,7 @@ def process_email_message(
             pdf_gca_path = tmp_root / f"{inv_stem}_fattura_GCA.pdf"
 
             try:
-                build_and_save_excel(summary, str(src_pdf), raw_text, str(excel_path))
+                build_and_save_excel(summary, str(src_pdf) if src_pdf else "", raw_text, str(excel_path))
                 write_margin_edge_final_pdf(summary, pdf_gca_path)
             except Exception as exc:
                 had_error_or_mismatch = True
@@ -575,27 +621,37 @@ def run_once(
         if status != "OK":
             raise RuntimeError(f"Impossibile aprire la cartella IMAP {cfg.imap_mailbox!r}.")
 
-        search_args: list[str] = []
+        base_args: list[str] = []
         if cfg.imap_unseen_only:
-            search_args.append("UNSEEN")
+            base_args.append("UNSEEN")
         since_tok = _compute_imap_since_token(cfg.imap_since_date, cfg.imap_lookback_days)
         if since_tok:
-            search_args.extend(["SINCE", since_tok])
+            base_args.extend(["SINCE", since_tok])
         if cfg.imap_to_filter:
-            search_args.extend(["TO", _quote_imap_mailbox(cfg.imap_to_filter)])
-        if cfg.imap_subject_contains:
-            search_args.extend(["SUBJECT", _quote_imap_mailbox(cfg.imap_subject_contains)])
-        if not search_args:
-            search_args = ["ALL"]
+            base_args.extend(["TO", _quote_imap_mailbox(cfg.imap_to_filter)])
 
-        status, data = imap.uid("SEARCH", None, *search_args)
-        if status != "OK" and len(search_args) > 1:
-            fallback = "UNSEEN" if cfg.imap_unseen_only else "ALL"
-            status, data = imap.uid("SEARCH", None, fallback)
-        if status != "OK":
-            raise RuntimeError("Ricerca IMAP fallita.")
+        subj_keywords = _subject_keywords(cfg.imap_subject_contains)
+        query_list: list[list[str]] = []
+        if subj_keywords:
+            for kw in subj_keywords:
+                query_list.append([*base_args, "SUBJECT", _quote_imap_mailbox(kw)])
+        else:
+            query_list.append(base_args or ["ALL"])
 
-        uids = (data[0] or b"").split()
+        uids: list[bytes] = []
+        seen_uids: set[bytes] = set()
+        for q_args in query_list:
+            status, data = imap.uid("SEARCH", None, *q_args)
+            if status != "OK" and len(q_args) > 1:
+                fallback = "UNSEEN" if cfg.imap_unseen_only else "ALL"
+                status, data = imap.uid("SEARCH", None, fallback)
+            if status != "OK":
+                raise RuntimeError("Ricerca IMAP fallita.")
+            for u in (data[0] or b"").split():
+                if u not in seen_uids:
+                    seen_uids.add(u)
+                    uids.append(u)
+
         logger.info("Trovate %d email corrispondenti ai filtri in %s.", len(uids), cfg.imap_mailbox)
 
         check_gmail_labels = cfg.imap_keep_in_inbox and "gmail" in (cfg.imap_host or "").lower()
