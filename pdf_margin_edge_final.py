@@ -7,12 +7,16 @@ from typing import Iterable, List, Sequence
 from models import InvoiceItem, InvoiceSummary
 
 _ASSETS_DIR = Path(__file__).resolve().parent / "assets"
-_PLCB_LOGO = "plcb_logo.png"
+_GCA_LOGO = "gca_logo.png"
 
-_PLCB_NAVY = "#003B6F"
-_PLCB_GOLD = "#C5A572"
-_ZEBRA = "#F1F5F9"
-_GRID = "#94A3B8"
+# Palette Gran Caffè L'Aquila (grancaffelaquila.com)
+_GCA_CHARCOAL = "#1E1B18"
+_GCA_CRIMSON = "#B1131C"
+_GCA_GOLD = "#8A7332"
+_GCA_GOLD_LIGHT = "#E2CFA0"
+_GCA_TEXT = "#1E1B18"
+_ZEBRA = "#F9F7F3"
+_GRID = "#D8D3C8"
 
 
 def _title_for(summary: InvoiceSummary) -> str:
@@ -110,7 +114,7 @@ def write_margin_edge_final_pdf(summary: InvoiceSummary, dest_pdf_path: str | Pa
     top_margin = bottom_margin = 0.75 * inch
     usable_w = page_w - left_margin - right_margin
 
-    header_h = 0.78 * inch
+    header_h = 0.88 * inch
     gold_h = 0.25 * inch
     content_top_gap = 0.22 * inch
 
@@ -122,7 +126,7 @@ def write_margin_edge_final_pdf(summary: InvoiceSummary, dest_pdf_path: str | Pa
         fontName="Helvetica-Bold",
         fontSize=8.5,
         leading=10.0,
-        textColor=colors.HexColor("#0f172a"),
+        textColor=colors.HexColor(_GCA_TEXT),
     )
     style_small = ParagraphStyle(
         "small",
@@ -130,17 +134,27 @@ def write_margin_edge_final_pdf(summary: InvoiceSummary, dest_pdf_path: str | Pa
         fontName="Helvetica",
         fontSize=8.5,
         leading=10.0,
-        textColor=colors.HexColor("#0f172a"),
+        textColor=colors.HexColor(_GCA_TEXT),
     )
     style_small_center = ParagraphStyle(
         "small_center",
         parent=style_small,
         alignment=1,
     )
+    style_table_header = ParagraphStyle(
+        "table_header",
+        parent=style_normal,
+        fontName="Helvetica-Bold",
+        fontSize=8.5,
+        leading=10.5,
+        textColor=colors.white,
+        alignment=1,
+    )
 
     def _money(v: float) -> str:
         try:
-            return f"${float(v):,.2f}"
+            fv = float(v)
+            return f"-${abs(fv):,.2f}" if fv < 0 else f"${fv:,.2f}"
         except Exception:
             return "$0.00"
 
@@ -161,7 +175,7 @@ def write_margin_edge_final_pdf(summary: InvoiceSummary, dest_pdf_path: str | Pa
     ]
 
     data: List[List[object]] = [
-        [Paragraph(h, style_small_center) for h in hdr],
+        [Paragraph(h, style_table_header) for h in hdr],
     ]
     for r in _margin_edge_final_rows(summary):
         row: List[object] = []
@@ -260,7 +274,7 @@ def write_margin_edge_final_pdf(summary: InvoiceSummary, dest_pdf_path: str | Pa
             TableStyle(
                 [
                     ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                    ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.HexColor("#CBD5E1")),
+                    ("LINEBELOW", (0, 0), (-1, -1), 0.35, colors.HexColor(_GRID)),
                     ("LEFTPADDING", (0, 0), (-1, -1), 2),
                     ("RIGHTPADDING", (0, 0), (-1, -1), 6),
                     ("TOPPADDING", (0, 0), (-1, -1), 2),
@@ -272,68 +286,74 @@ def write_margin_edge_final_pdf(summary: InvoiceSummary, dest_pdf_path: str | Pa
 
     def _draw_header(canvas, doc) -> None:
         canvas.saveState()
-        navy = colors.HexColor(_PLCB_NAVY)
-        gold = colors.HexColor(_PLCB_GOLD)
+        charcoal = colors.HexColor(_GCA_CHARCOAL)
+        gold = colors.HexColor(_GCA_GOLD)
+        gold_light = colors.HexColor(_GCA_GOLD_LIGHT)
 
         x0 = left_margin
         y_top = page_h - top_margin
 
-        # Navy band (3 rows in Excel) + right text block
-        canvas.setFillColor(navy)
+        # Espresso charcoal band + official Gran Caffè L'Aquila gold crest
+        canvas.setFillColor(charcoal)
         canvas.rect(x0, y_top - header_h, usable_w, header_h, stroke=0, fill=1)
 
-        # Logo box left side (approx A1:B3)
-        logo_w = usable_w * 0.23
-        logo_h = header_h
+        logo_w = 1.25 * inch
         logo_x = x0
         logo_y = y_top - header_h
 
-        logo_path = _ASSETS_DIR / _PLCB_LOGO
+        logo_path = _ASSETS_DIR / _GCA_LOGO
         drew_logo = False
         if logo_path.is_file():
             try:
                 img = ImageReader(str(logo_path))
                 canvas.drawImage(
                     img,
-                    logo_x + 0.10 * inch,
-                    logo_y + 0.18 * inch,
-                    width=1.55 * inch,
-                    height=0.46 * inch,
+                    logo_x + 0.14 * inch,
+                    logo_y + 0.08 * inch,
+                    width=0.95 * inch,
+                    height=header_h - 0.16 * inch,
                     mask="auto",
                     preserveAspectRatio=True,
-                    anchor="sw",
+                    anchor="c",
                 )
                 drew_logo = True
             except Exception:
                 drew_logo = False
         if not drew_logo:
-            canvas.setFillColor(colors.white)
-            canvas.setFont("Helvetica-Bold", 18)
-            canvas.drawString(logo_x + 0.18 * inch, logo_y + 0.36 * inch, "PLCB")
-            canvas.setFont("Helvetica", 9.5)
-            canvas.setFillColor(colors.HexColor("#C8D7EB"))
-            canvas.drawString(logo_x + 0.18 * inch, logo_y + 0.20 * inch, "MarginEdge Final")
+            canvas.setFillColor(gold_light)
+            canvas.setFont("Helvetica-Bold", 14)
+            canvas.drawString(logo_x + 0.16 * inch, logo_y + 0.44 * inch, "GRAN CAFFÈ")
+            canvas.setFont("Helvetica", 10)
+            canvas.drawString(logo_x + 0.16 * inch, logo_y + 0.24 * inch, "L'AQUILA")
 
-        # Right header text (approx C1:H3)
+        # Subtle vertical gold divider between logo and invoice title block
+        canvas.setStrokeColor(gold)
+        canvas.setLineWidth(0.8)
+        canvas.line(x0 + logo_w, logo_y + 0.14 * inch, x0 + logo_w, y_top - 0.14 * inch)
+
+        # Right header text block
+        text_x = x0 + logo_w + 0.20 * inch
         canvas.setFillColor(colors.white)
-        canvas.setFont("Helvetica-Bold", 11.5)
-        header_txt = (
-            f"{_title_for(summary)}\n"
-            "Gran Caffè L'Aquila\n"
-            f"Invoice {summary.invoice_number}  ·  {summary.invoice_date}"
-        )
-        tx = canvas.beginText()
-        tx.setTextOrigin(x0 + logo_w + 0.18 * inch, logo_y + header_h - 0.26 * inch)
-        tx.setLeading(13)
-        for line in header_txt.splitlines():
-            tx.textLine(line)
-        canvas.drawText(tx)
+        canvas.setFont("Helvetica-Bold", 13)
+        canvas.drawString(text_x, y_top - 0.30 * inch, _title_for(summary))
 
-        # Gold bar row
+        canvas.setFillColor(gold_light)
+        canvas.setFont("Helvetica-Bold", 10)
+        canvas.drawString(text_x, y_top - 0.50 * inch, "Gran Caffè L'Aquila  ·  Philadelphia")
+
+        canvas.setFillColor(colors.white)
+        canvas.setFont("Helvetica", 9.5)
+        canvas.drawString(
+            text_x,
+            y_top - 0.70 * inch,
+            f"Invoice {summary.invoice_number}  ·  {summary.invoice_date}",
+        )
+
+        # Antique gold accent bar
         canvas.setFillColor(gold)
         canvas.rect(x0, y_top - header_h - gold_h, usable_w, gold_h, stroke=0, fill=1)
-        canvas.setFillColor(colors.HexColor("#1e293b"))
-        canvas.setFont("Helvetica-Bold", 9.5)
+        canvas.setFillColor(colors.white)
+        canvas.setFont("Helvetica-Bold", 9.0)
         canvas.drawCentredString(
             x0 + usable_w / 2.0,
             y_top - header_h - gold_h + 0.08 * inch,
@@ -350,31 +370,32 @@ def write_margin_edge_final_pdf(summary: InvoiceSummary, dest_pdf_path: str | Pa
         topMargin=top_margin,
         bottomMargin=bottom_margin,
         title=f"{summary.invoice_number} MarginEdgeFinal",
-        author="PLCB Invoice Processor",
+        author="Gran Caffè L'Aquila — PLCB Invoice Processor",
     )
 
-    # Spazio per header (disegnato via onPage) + contenuto in stile fattura
+    # Space for header (drawn via onPage) + invoice summary and wine/spirits table
     story: List[object] = [Spacer(1, header_h + gold_h + content_top_gap)]
     story.append(_order_info_table())
     story.append(Spacer(1, 0.18 * inch))
 
     table = Table(data, colWidths=col_widths, repeatRows=1, hAlign="LEFT")
-    navy = colors.HexColor(_PLCB_NAVY)
+    crimson = colors.HexColor(_GCA_CRIMSON)
+    gold = colors.HexColor(_GCA_GOLD)
     zebra = colors.HexColor(_ZEBRA)
     grid = colors.HexColor(_GRID)
 
     ts = TableStyle(
         [
-            ("BACKGROUND", (0, 0), (-1, 0), navy),
+            ("BACKGROUND", (0, 0), (-1, 0), crimson),
             ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
             ("ALIGN", (0, 0), (-1, 0), "CENTER"),
-            ("LINEBELOW", (0, 0), (-1, 0), 0.8, grid),
+            ("LINEBELOW", (0, 0), (-1, 0), 1.2, gold),
             ("GRID", (0, 0), (-1, -1), 0.6, grid),
             ("LEFTPADDING", (0, 0), (-1, -1), 4),
             ("RIGHTPADDING", (0, 0), (-1, -1), 4),
-            ("TOPPADDING", (0, 0), (-1, -1), 3),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
         ]
     )
     # Zebra striping (skip header row)

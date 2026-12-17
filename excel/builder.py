@@ -14,12 +14,14 @@ from openpyxl.worksheet.page import PageMargins
 from openpyxl.worksheet.properties import PageSetupProperties
 
 _ASSETS_DIR = Path(__file__).resolve().parent.parent / "assets"
-_LOGO_FILENAME = "plcb_logo.png"
-_PLCB_NAVY = "003B6F"
-_PLCB_GOLD = "C5A572"
-_HEADER_WHITE_LG = Font(color="FFFFFF", bold=True, size=22)
+_LOGO_FILENAME = "gca_logo.png"
+_GCA_CHARCOAL = "1E1B18"
+_GCA_CRIMSON = "B1131C"
+_GCA_GOLD = "8A7332"
+_GCA_ZEBRA = "F9F7F3"
+_HEADER_WHITE_LG = Font(color="E2CFA0", bold=True, size=18)
 _TABLE_HEADER_FONT = Font(color="FFFFFF", bold=True, size=11)
-_THIN = Side(style="thin", color="94A3B8")
+_THIN = Side(style="thin", color="D8D3C8")
 _BORDER_TABLE = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
 
 
@@ -220,7 +222,11 @@ def _fill_products_margin_edge(ws, summary: InvoiceSummary, first: int, last: in
 
 
 def _plcb_header_fill() -> PatternFill:
-    return PatternFill(fill_type="solid", fgColor=_PLCB_NAVY)
+    return PatternFill(fill_type="solid", fgColor=_GCA_CHARCOAL)
+
+
+def _table_header_fill() -> PatternFill:
+    return PatternFill(fill_type="solid", fgColor=_GCA_CRIMSON)
 
 
 def _logo_png_from_pillow() -> Optional[bytes]:
@@ -229,20 +235,20 @@ def _logo_png_from_pillow() -> Optional[bytes]:
     except ImportError:
         return None
     w, h = 260, 54
-    im = Image.new("RGBA", (w, h), (0, 59, 111, 255))
+    im = Image.new("RGBA", (w, h), (30, 27, 24, 255))
     dr = ImageDraw.Draw(im)
     try:
-        font_big = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial Bold.ttf", 26)
+        font_big = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial Bold.ttf", 22)
         font_sm = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial.ttf", 11)
     except OSError:
         try:
-            font_big = ImageFont.truetype("/Library/Fonts/Arial.ttf", 26)
+            font_big = ImageFont.truetype("/Library/Fonts/Arial.ttf", 22)
             font_sm = ImageFont.truetype("/Library/Fonts/Arial.ttf", 11)
         except OSError:
             font_big = ImageFont.load_default()
             font_sm = font_big
-    dr.text((14, 6), "PLCB", fill=(255, 255, 255, 255), font=font_big)
-    dr.text((14, 36), "MarginEdge Final", fill=(200, 215, 235, 255), font=font_sm)
+    dr.text((14, 6), "GRAN CAFFÈ", fill=(226, 207, 160, 255), font=font_big)
+    dr.text((14, 34), "L'Aquila · Philadelphia", fill=(255, 255, 255, 255), font=font_sm)
     buf = io.BytesIO()
     im.save(buf, format="PNG")
     return buf.getvalue()
@@ -259,9 +265,9 @@ def _logo_png_bytes() -> Optional[bytes]:
 
 
 def _apply_margin_edge_final_plcb_layout(dst, summary: InvoiceSummary) -> None:
-    """Righe 1–3: fascia istituzionale blu + logo; non sposta le righe dati (da riga 5 come MarginEdge)."""
-    navy = _plcb_header_fill()
-    gold = PatternFill(fill_type="solid", fgColor=_PLCB_GOLD)
+    """Rows 1–3: Gran Caffè L'Aquila charcoal header + gold crest; preserves data rows from row 5."""
+    charcoal = _plcb_header_fill()
+    gold = PatternFill(fill_type="solid", fgColor=_GCA_GOLD)
 
     for r in range(1, 5):
         for c in range(1, 18):
@@ -272,11 +278,11 @@ def _apply_margin_edge_final_plcb_layout(dst, summary: InvoiceSummary) -> None:
 
     for r in range(1, 4):
         for c in range(1, 9):
-            dst.cell(row=r, column=c).fill = navy
+            dst.cell(row=r, column=c).fill = charcoal
 
-    dst.row_dimensions[1].height = 20
-    dst.row_dimensions[2].height = 20
-    dst.row_dimensions[3].height = 20
+    dst.row_dimensions[1].height = 22
+    dst.row_dimensions[2].height = 22
+    dst.row_dimensions[3].height = 22
 
     left = dst["A1"]
     left.value = None
@@ -286,7 +292,7 @@ def _apply_margin_edge_final_plcb_layout(dst, summary: InvoiceSummary) -> None:
     right = dst["C1"]
     right.value = (
         f"{_title_for(summary)}\n"
-        "Gran Caffè L'Aquila\n"
+        "Gran Caffè L'Aquila  ·  Philadelphia\n"
         f"Invoice {summary.invoice_number}  ·  {summary.invoice_date}"
     )
     right.font = Font(color="FFFFFF", bold=True, size=12)
@@ -296,22 +302,22 @@ def _apply_margin_edge_final_plcb_layout(dst, summary: InvoiceSummary) -> None:
     if png:
         try:
             img = XLImage(io.BytesIO(png))
-            img.width = 150
-            img.height = 44
+            img.width = 96
+            img.height = 78
             dst.add_image(img, "A1")
         except Exception:
-            left.value = "PLCB"
+            left.value = "GCA"
     else:
-        left.value = "PLCB"
+        left.value = "GCA"
 
     dst.merge_cells("A4:H4")
     bar = dst["A4"]
     for c in range(1, 9):
         dst.cell(row=4, column=c).fill = gold
     bar.value = "Pennsylvania Liquor Control Board — MarginEdge Import"
-    bar.font = Font(color="1e293b", bold=True, size=10)
+    bar.font = Font(color="FFFFFF", bold=True, size=10)
     bar.alignment = Alignment(horizontal="center", vertical="center")
-    dst.row_dimensions[4].height = 18
+    dst.row_dimensions[4].height = 19
 
     dst.column_dimensions["A"].width = 7
     dst.column_dimensions["B"].width = 12
@@ -338,16 +344,17 @@ def _fill_margin_edge_final(wb, summary: InvoiceSummary, first: int, last: int) 
         "Total Unit Price\nUp Charge Per Bottle",
         "Total",
     ]
-    navy = _plcb_header_fill()
+    crimson = _table_header_fill()
     for c, val in enumerate(hdr, start=1):
         cell = dst.cell(row=15, column=c, value=val)
         cell.font = _TABLE_HEADER_FONT
-        cell.fill = navy
+        cell.fill = crimson
         cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         cell.border = _BORDER_TABLE
+    dst.row_dimensions[15].height = 28
 
     uom_col = "E" if summary.invoice_type == "SPECIAL_ORDER" else "H"
-    zebra = PatternFill(fill_type="solid", fgColor="F1F5F9")
+    zebra = PatternFill(fill_type="solid", fgColor=_GCA_ZEBRA)
     for idx in range(last - first + 1):
         r = 16 + idx
         src_r = 16 + idx
